@@ -1,0 +1,16 @@
+﻿{
+  "name": "subs-1.0",
+  "version": "1.0.0",
+  "description": "Subscription Management Application",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "pg": "^8.11.5"
+  },
+  "author": "Jules",
+  "license": "MIT"
+}

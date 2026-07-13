@@ -1,0 +1,11 @@
+[
+  {
+    "id": 1,
+    "name": "Mateo Galileo",
+    "amount": 0.99,
+    "billing_cycle": "monthly",
+    "next_billing_date": "2026-08-13",
+    "category": "Entertainment",
+    "active": true
+  }
+]
