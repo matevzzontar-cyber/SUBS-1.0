@@ -21,7 +21,7 @@ if (process.env.DATABASE_URL) {
     });
     console.log('Postgres connection pool configured.');
   } catch (err) {
-    console.error('Failed to configure Postgres database pool. Falling back to JSON database.', err);
+    console.error('Failed to configure Postgres database pool.', err);
   }
 }
 
@@ -31,7 +31,6 @@ function ensureJsonDb() {
     fs.writeFileSync(JSON_DB_FILE, JSON.stringify([], null, 2), 'utf8');
   }
 }
-ensureJsonDb();
 
 // Load local database helper
 function loadJsonData() {
@@ -45,34 +44,27 @@ function saveJsonData(data) {
   fs.writeFileSync(JSON_DB_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 
-// Database query wrappers
+// Database query wrappers (Throwing errors instead of silently creating a split-brain drift)
 async function getSubscriptions() {
   if (pgPool) {
-    try {
-      const res = await pgPool.query('SELECT * FROM subscriptions ORDER BY id DESC');
-      return res.rows;
-    } catch (err) {
-      console.error('Postgres query error. Falling back to local JSON.', err);
-    }
+    const res = await pgPool.query('SELECT * FROM subscriptions ORDER BY id DESC');
+    return res.rows;
   }
   return loadJsonData();
 }
 
 async function addSubscription(sub) {
   if (pgPool) {
-    try {
-      const query = `
-        INSERT INTO subscriptions (name, amount, billing_cycle, next_billing_date, category, active)
-        VALUES ($1, $2, $3, $4, $5, $6)
-        RETURNING *
-      `;
-      const values = [sub.name, sub.amount, sub.billing_cycle, sub.next_billing_date, sub.category, sub.active !== false];
-      const res = await pgPool.query(query, values);
-      return res.rows[0];
-    } catch (err) {
-      console.error('Postgres insert error. Falling back to local JSON.', err);
-    }
+    const query = `
+      INSERT INTO subscriptions (name, amount, billing_cycle, next_billing_date, category, active)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING *
+    `;
+    const values = [sub.name, sub.amount, sub.billing_cycle, sub.next_billing_date, sub.category, sub.active !== false];
+    const res = await pgPool.query(query, values);
+    return res.rows[0];
   }
+
   const data = loadJsonData();
   const newSub = {
     id: data.length > 0 ? Math.max(...data.map(s => s.id || 0)) + 1 : 1,
@@ -91,20 +83,18 @@ async function addSubscription(sub) {
 async function updateSubscription(id, sub) {
   const numId = parseInt(id, 10);
   if (pgPool) {
-    try {
-      const query = `
-        UPDATE subscriptions 
-        SET name = $1, amount = $2, billing_cycle = $3, next_billing_date = $4, category = $5, active = $6
-        WHERE id = $7
-        RETURNING *
-      `;
-      const values = [sub.name, sub.amount, sub.billing_cycle, sub.next_billing_date, sub.category, sub.active, numId];
-      const res = await pgPool.query(query, values);
-      if (res.rowCount > 0) return res.rows[0];
-    } catch (err) {
-      console.error('Postgres update error. Falling back to local JSON.', err);
-    }
+    const query = `
+      UPDATE subscriptions 
+      SET name = $1, amount = $2, billing_cycle = $3, next_billing_date = $4, category = $5, active = $6
+      WHERE id = $7
+      RETURNING *
+    `;
+    const values = [sub.name, sub.amount, sub.billing_cycle, sub.next_billing_date, sub.category, sub.active, numId];
+    const res = await pgPool.query(query, values);
+    if (res.rowCount > 0) return res.rows[0];
+    return null;
   }
+
   const data = loadJsonData();
   const index = data.findIndex(s => s.id === numId);
   if (index !== -1) {
@@ -126,13 +116,10 @@ async function updateSubscription(id, sub) {
 async function deleteSubscription(id) {
   const numId = parseInt(id, 10);
   if (pgPool) {
-    try {
-      const res = await pgPool.query('DELETE FROM subscriptions WHERE id = $1 RETURNING id', [numId]);
-      if (res.rowCount > 0) return true;
-    } catch (err) {
-      console.error('Postgres delete error. Falling back to local JSON.', err);
-    }
+    const res = await pgPool.query('DELETE FROM subscriptions WHERE id = $1 RETURNING id', [numId]);
+    return res.rowCount > 0;
   }
+
   const data = loadJsonData();
   const index = data.findIndex(s => s.id === numId);
   if (index !== -1) {
@@ -167,17 +154,16 @@ async function initPostgresSchema() {
 initPostgresSchema();
 
 // Express Endpoints
-// 1. GET all subscriptions
 app.get('/api/subscriptions', async (req, res) => {
   try {
     const subs = await getSubscriptions();
     res.json(subs);
   } catch (err) {
+    console.error('Failed to retrieve subscriptions:', err);
     res.status(500).json({ error: 'Failed to retrieve subscriptions' });
   }
 });
 
-// 2. GET summary statistics
 app.get('/api/subscriptions/stats', async (req, res) => {
   try {
     const subs = await getSubscriptions();
@@ -210,11 +196,11 @@ app.get('/api/subscriptions/stats', async (req, res) => {
       annualTotal: parseFloat(annualTotal.toFixed(2))
     });
   } catch (err) {
+    console.error('Failed to calculate stats:', err);
     res.status(500).json({ error: 'Failed to calculate stats' });
   }
 });
 
-// 3. POST new subscription
 app.post('/api/subscriptions', async (req, res) => {
   try {
     const { name, amount, billing_cycle, next_billing_date, category } = req.body;
@@ -231,11 +217,11 @@ app.post('/api/subscriptions', async (req, res) => {
     });
     res.status(201).json(newSub);
   } catch (err) {
+    console.error('Failed to add subscription:', err);
     res.status(500).json({ error: 'Failed to add subscription' });
   }
 });
 
-// 4. PUT update subscription
 app.put('/api/subscriptions/:id', async (req, res) => {
   try {
     const { name, amount, billing_cycle, next_billing_date, category, active } = req.body;
@@ -255,11 +241,11 @@ app.put('/api/subscriptions/:id', async (req, res) => {
     }
     res.json(updated);
   } catch (err) {
+    console.error('Failed to update subscription:', err);
     res.status(500).json({ error: 'Failed to update subscription' });
   }
 });
 
-// 5. DELETE subscription
 app.delete('/api/subscriptions/:id', async (req, res) => {
   try {
     const deleted = await deleteSubscription(req.params.id);
@@ -268,11 +254,11 @@ app.delete('/api/subscriptions/:id', async (req, res) => {
     }
     res.json({ success: true, message: 'Subscription deleted successfully' });
   } catch (err) {
+    console.error('Failed to delete subscription:', err);
     res.status(500).json({ error: 'Failed to delete subscription' });
   }
 });
 
-// Catch-all route to serve local single-page dashboard
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
