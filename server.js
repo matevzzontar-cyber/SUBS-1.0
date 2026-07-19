@@ -32,15 +32,23 @@ function ensureJsonDb() {
   }
 }
 
-// Load local database helper
+// In-memory cache for local JSON database
+let cachedJsonData = null;
+
+// Load local database helper with memory cache
 function loadJsonData() {
+  if (cachedJsonData !== null) {
+    return cachedJsonData;
+  }
   ensureJsonDb();
   const raw = fs.readFileSync(JSON_DB_FILE, 'utf8');
-  return JSON.parse(raw);
+  cachedJsonData = JSON.parse(raw);
+  return cachedJsonData;
 }
 
-// Save local database helper
+// Save local database helper and update memory cache
 function saveJsonData(data) {
+  cachedJsonData = data;
   fs.writeFileSync(JSON_DB_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 
