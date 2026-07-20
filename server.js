@@ -32,15 +32,28 @@ function ensureJsonDb() {
   }
 }
 
+// In-memory cache for local database entries.
+// This prevents expensive, blocking synchronous disk I/O on every request,
+// reducing database read latency to O(1) and freeing up the CPU event loop.
+let localDataCache = null;
+
 // Load local database helper
 function loadJsonData() {
+  if (localDataCache !== null) {
+    // Return cached version immediately without hitting the disk
+    return localDataCache;
+  }
   ensureJsonDb();
   const raw = fs.readFileSync(JSON_DB_FILE, 'utf8');
-  return JSON.parse(raw);
+  localDataCache = JSON.parse(raw);
+  return localDataCache;
 }
 
 // Save local database helper
 function saveJsonData(data) {
+  // Update cache immediately
+  localDataCache = data;
+  // Persist to disk asynchronously or synchronously (retaining synchronous write to preserve durability/existing behavior)
   fs.writeFileSync(JSON_DB_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 
