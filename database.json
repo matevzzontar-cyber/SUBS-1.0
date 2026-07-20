@@ -1,11 +1,34 @@
 [
   {
     "id": 1,
-    "name": "Mateo Galileo",
-    "amount": 0.99,
+    "name": "Spotify",
+    "amount": 9.99,
     "billing_cycle": "monthly",
-    "next_billing_date": "2026-08-13",
     "category": "Entertainment",
     "active": true
+  },
+  {
+    "id": 2,
+    "name": "Netflix",
+    "amount": 15.99,
+    "billing_cycle": "monthly",
+    "category": "Entertainment",
+    "active": true
+  },
+  {
+    "id": 3,
+    "name": "Adobe CC",
+    "amount": 599.88,
+    "billing_cycle": "annual",
+    "category": "SaaS",
+    "active": true
+  },
+  {
+    "id": 4,
+    "name": "Fitness Gym",
+    "amount": 20,
+    "billing_cycle": "weekly",
+    "category": "Other",
+    "active": false
   }
 ]
