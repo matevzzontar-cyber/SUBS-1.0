@@ -32,23 +32,36 @@ function ensureJsonDb() {
   }
 }
 
-// Load local database helper
+// PERFORMANCE OPTIMIZATION (Bolt): In-memory caching for JSON DB reads and PostgreSQL queries
+// to eliminate redundant synchronous disk I/O and costly database roundtrips.
+let cachedJsonData = null;
+let cachedPgSubscriptions = null;
+
+// Load local database helper with cache lookup
 function loadJsonData() {
   ensureJsonDb();
-  const raw = fs.readFileSync(JSON_DB_FILE, 'utf8');
-  return JSON.parse(raw);
+  if (cachedJsonData === null) {
+    const raw = fs.readFileSync(JSON_DB_FILE, 'utf8');
+    cachedJsonData = JSON.parse(raw);
+  }
+  return cachedJsonData;
 }
 
-// Save local database helper
+// Save local database helper and update the in-memory cache
 function saveJsonData(data) {
+  cachedJsonData = data;
   fs.writeFileSync(JSON_DB_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 
 // Database query wrappers (Throwing errors instead of silently creating a split-brain drift)
+// PERFORMANCE OPTIMIZATION (Bolt): Leverage in-memory caches to instantly return subscription lists.
 async function getSubscriptions() {
   if (pgPool) {
-    const res = await pgPool.query('SELECT * FROM subscriptions ORDER BY id DESC');
-    return res.rows;
+    if (cachedPgSubscriptions === null) {
+      const res = await pgPool.query('SELECT * FROM subscriptions ORDER BY id DESC');
+      cachedPgSubscriptions = res.rows;
+    }
+    return cachedPgSubscriptions;
   }
   return loadJsonData();
 }
@@ -62,6 +75,8 @@ async function addSubscription(sub) {
     `;
     const values = [sub.name, sub.amount, sub.billing_cycle, sub.next_billing_date, sub.category, sub.active !== false];
     const res = await pgPool.query(query, values);
+    // Invalidate Postgres cache on writes to maintain strict consistency
+    cachedPgSubscriptions = null;
     return res.rows[0];
   }
 
@@ -91,7 +106,11 @@ async function updateSubscription(id, sub) {
     `;
     const values = [sub.name, sub.amount, sub.billing_cycle, sub.next_billing_date, sub.category, sub.active, numId];
     const res = await pgPool.query(query, values);
-    if (res.rowCount > 0) return res.rows[0];
+    if (res.rowCount > 0) {
+      // Invalidate Postgres cache on writes to maintain strict consistency
+      cachedPgSubscriptions = null;
+      return res.rows[0];
+    }
     return null;
   }
 
@@ -117,7 +136,12 @@ async function deleteSubscription(id) {
   const numId = parseInt(id, 10);
   if (pgPool) {
     const res = await pgPool.query('DELETE FROM subscriptions WHERE id = $1 RETURNING id', [numId]);
-    return res.rowCount > 0;
+    if (res.rowCount > 0) {
+      // Invalidate Postgres cache on writes to maintain strict consistency
+      cachedPgSubscriptions = null;
+      return true;
+    }
+    return false;
   }
 
   const data = loadJsonData();

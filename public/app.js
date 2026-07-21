@@ -208,8 +208,19 @@ document.addEventListener('DOMContentLoaded', () => {
     renderTable();
   });
 
+  // Debounce helper function to delay execution of heavy functions (like DOM rendering)
+  function debounce(func, wait) {
+    let timeout;
+    return function(...args) {
+      const context = this;
+      clearTimeout(timeout);
+      timeout = setTimeout(() => func.apply(context, args), wait);
+    };
+  }
+
   // Filters Input/Change events
-  searchInput.addEventListener('input', renderTable);
+  // PERFORMANCE OPTIMIZATION (Bolt): Debounce search input to avoid expensive, rapid DOM re-renders on every keystroke
+  searchInput.addEventListener('input', debounce(renderTable, 150));
   categoryFilter.addEventListener('change', renderTable);
   billingFilter.addEventListener('change', renderTable);
 
