@@ -32,15 +32,25 @@ function ensureJsonDb() {
   }
 }
 
-// Load local database helper
+// Memory cache to prevent repetitive, slow synchronous file system I/O on database.json.
+// Because server.js runs as a single-process server, caching the JSON representation
+// in-memory gives O(1) reads and avoids continuous disk reads.
+let cachedData = null;
+
+// Load local database helper with memory cache
 function loadJsonData() {
   ensureJsonDb();
+  if (cachedData !== null) {
+    return cachedData;
+  }
   const raw = fs.readFileSync(JSON_DB_FILE, 'utf8');
-  return JSON.parse(raw);
+  cachedData = JSON.parse(raw);
+  return cachedData;
 }
 
-// Save local database helper
+// Save local database helper and update memory cache
 function saveJsonData(data) {
+  cachedData = data;
   fs.writeFileSync(JSON_DB_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 

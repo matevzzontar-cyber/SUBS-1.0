@@ -35,17 +35,47 @@ document.addEventListener('DOMContentLoaded', () => {
     return `${symbol}${parseFloat(amount).toFixed(2)}`;
   }
 
-  // Load All Subscriptions and stats
+  // Calculate and update stats locally from the subscriptions list to avoid redundant
+  // network calls to /api/subscriptions/stats. This optimization improves responsiveness,
+  // saves bandwidth, and reduces concurrent server load.
+  function calculateStatsLocally() {
+    const activeSubs = subscriptions.filter(s => s.active);
+    let monthlyTotal = 0;
+    let annualTotal = 0;
+
+    activeSubs.forEach(s => {
+      const amt = parseFloat(s.amount) || 0;
+      if (s.billing_cycle === 'monthly') {
+        monthlyTotal += amt;
+        annualTotal += amt * 12;
+      } else if (s.billing_cycle === 'annual' || s.billing_cycle === 'yearly') {
+        monthlyTotal += amt / 12;
+        annualTotal += amt;
+      } else if (s.billing_cycle === 'weekly') {
+        monthlyTotal += (amt * 52) / 12;
+        annualTotal += amt * 52;
+      } else if (s.billing_cycle === 'quarterly') {
+        monthlyTotal += amt / 3;
+        annualTotal += amt * 4;
+      }
+    });
+
+    stats = {
+      totalCount: subscriptions.length,
+      activeCount: activeSubs.length,
+      monthlyTotal: parseFloat(monthlyTotal.toFixed(2)),
+      annualTotal: parseFloat(annualTotal.toFixed(2))
+    };
+  }
+
+  // Load All Subscriptions and calculate stats locally
   async function loadData() {
     try {
-      const [subsRes, statsRes] = await Promise.all([
-        fetch('/api/subscriptions'),
-        fetch('/api/subscriptions/stats')
-      ]);
+      const subsRes = await fetch('/api/subscriptions');
 
-      if (subsRes.ok && statsRes.ok) {
+      if (subsRes.ok) {
         subscriptions = await subsRes.json();
-        stats = await statsRes.json();
+        calculateStatsLocally();
         renderStats();
         renderTable();
       }
