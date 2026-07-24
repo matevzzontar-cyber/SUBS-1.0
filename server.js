@@ -32,15 +32,23 @@ function ensureJsonDb() {
   }
 }
 
-// Load local database helper
+// In-Memory Database Cache to avoid synchronous disk I/O bottlenecks
+let cachedData = null;
+
+// Load local database helper (uses cachedData to prevent redundant disk reads)
 function loadJsonData() {
   ensureJsonDb();
-  const raw = fs.readFileSync(JSON_DB_FILE, 'utf8');
-  return JSON.parse(raw);
+  if (cachedData === null) {
+    const raw = fs.readFileSync(JSON_DB_FILE, 'utf8');
+    cachedData = JSON.parse(raw);
+  }
+  // Return a deep copy to prevent callers from mutating the cached data directly
+  return JSON.parse(JSON.stringify(cachedData));
 }
 
-// Save local database helper
+// Save local database helper (keeps cachedData in sync and writes to disk)
 function saveJsonData(data) {
+  cachedData = data;
   fs.writeFileSync(JSON_DB_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 
