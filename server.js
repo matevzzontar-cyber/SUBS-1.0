@@ -32,15 +32,25 @@ function ensureJsonDb() {
   }
 }
 
+// In-memory cache for local JSON database operations to prevent synchronous disk I/O bottlenecks
+let cachedData = null;
+
 // Load local database helper
 function loadJsonData() {
   ensureJsonDb();
-  const raw = fs.readFileSync(JSON_DB_FILE, 'utf8');
-  return JSON.parse(raw);
+  if (cachedData === null) {
+    const raw = fs.readFileSync(JSON_DB_FILE, 'utf8');
+    cachedData = JSON.parse(raw);
+  }
+  // To prevent reference leakage and cache pollution when caching local JSON database results,
+  // loadJsonData returns a deep clone of the cache via JSON.parse(JSON.stringify(cachedData)).
+  return JSON.parse(JSON.stringify(cachedData));
 }
 
 // Save local database helper
 function saveJsonData(data) {
+  // Update the in-memory cache with a deep copy to prevent reference leakage
+  cachedData = JSON.parse(JSON.stringify(data));
   fs.writeFileSync(JSON_DB_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 
