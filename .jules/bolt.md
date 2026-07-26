@@ -1,0 +1,3 @@
+## 2024-07-26 - [Backend DB Caching & Frontend Stat Calculation]
+**Learning:** In local double-engine setups where Express serves a JSON database on the local filesystem, repetitive `fs.readFileSync` calls present a synchronous file I/O bottleneck. Adding a simple in-memory cache with deep copying prevents this performance lag. Additionally, calculating summary stats directly on the client side from the already-fetched subscriptions avoids redundant `/api/subscriptions/stats` HTTP requests, saving bandwidth and connection overhead.
+**Action:** Always implement local in-memory DB read/write cache layers for local JSON database operations, and prefer client-side stats calculation when list datasets are already available on the client.
