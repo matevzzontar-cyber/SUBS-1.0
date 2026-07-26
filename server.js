@@ -12,6 +12,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Database Setup
 const JSON_DB_FILE = path.join(__dirname, 'database.json');
 let pgPool = null;
+let cachedData = null; // In-memory database cache for local DB operations
 
 if (process.env.DATABASE_URL) {
   try {
@@ -29,18 +30,25 @@ if (process.env.DATABASE_URL) {
 function ensureJsonDb() {
   if (!fs.existsSync(JSON_DB_FILE)) {
     fs.writeFileSync(JSON_DB_FILE, JSON.stringify([], null, 2), 'utf8');
+    cachedData = [];
   }
 }
 
-// Load local database helper
+// Load local database helper (with in-memory caching to avoid synchronous file system bottlenecks)
 function loadJsonData() {
   ensureJsonDb();
-  const raw = fs.readFileSync(JSON_DB_FILE, 'utf8');
-  return JSON.parse(raw);
+  if (cachedData === null) {
+    const raw = fs.readFileSync(JSON_DB_FILE, 'utf8');
+    cachedData = JSON.parse(raw);
+  }
+  // Deep clone to prevent direct modification of cached data by reference
+  return JSON.parse(JSON.stringify(cachedData));
 }
 
 // Save local database helper
 function saveJsonData(data) {
+  // Update cache first with a deep clone to maintain consistency and isolation
+  cachedData = JSON.parse(JSON.stringify(data));
   fs.writeFileSync(JSON_DB_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 
