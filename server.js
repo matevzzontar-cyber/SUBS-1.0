@@ -1,4 +1,6 @@
 const express = require('express');
+// Helmet middleware for security headers (XSS, clickjacking, MIME-sniffing protection)
+const helmet = require('helmet');
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
@@ -6,6 +8,8 @@ const { Pool } = require('pg');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Apply Helmet security headers to protect against common web vulnerabilities
+app.use(helmet());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
